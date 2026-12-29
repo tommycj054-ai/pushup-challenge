@@ -14,16 +14,54 @@
 <section class="grid"><div class="stat"><span>Total push-ups logged</span><strong id="total">0</strong></div><div class="stat"><span>Days completed</span><strong id="completed">0</strong></div><div class="stat"><span>Current streak</span><strong id="streak">0</strong></div></section>
 <section class="panel"><div class="todaytop"><div><div class="date" id="todayDate"></div><div class="goal"><span id="goal">1</span> <small>push-ups today</small></div></div><div class="date" id="dayNumber"></div></div><div class="progress"><div class="bar" id="progress"></div></div><form id="entryForm"><input id="reps" type="number" min="0" max="10000" step="1" inputmode="numeric" placeholder="How many did you do?" required><button>Save today's result</button></form><div id="message" class="message" aria-live="polite"></div><p class="note">A day is marked GOOD when you meet or beat the goal. A day below the goal is marked NOT YET. Your total includes all push-ups you log. Rest when you need to, and don't push through pain.</p></section>
 <section class="panel" id="cameraPanel"><div class="loghead"><h2>Camera push-up counter</h2><span class="date" id="cameraStatus">Camera off</span></div><p class="note">Secure your device to the side of you so your shoulder, elbow, and wrist are visible. Pose tracking estimates repetitions from your elbow movement.</p><div class="camera"><video id="cameraVideo" autoplay playsinline muted></video><div id="cameraPlaceholder">Camera preview appears here when you start.</div></div><div class="todaytop" style="margin-top:14px"><div><div class="date">Camera-counted reps</div><div class="goal"><span id="cameraCount">0</span> <small>reps</small></div></div><div class="date" id="poseStatus">Waiting to start</div></div><div class="actions"><button type="button" id="cameraStart">Start camera</button><button type="button" class="secondary" id="cameraStop" disabled>Stop camera</button><button type="button" class="secondary" id="cameraAdd">Add counted reps to today's entry</button></div><div id="cameraMessage" class="message" aria-live="polite"></div><p class="note">Video is processed in your browser and is not recorded or uploaded. Counting is an estimate; check it before saving. Stop if you feel pain or dizziness.</p></section>
-<section class="panel"><div class="loghead"><h2>Daily log</h2><span class="date" id="logCount">0 entries</span></div><div id="log" class="log"><div class="empty">Your first entry will show up here on January 1, 2027.</div></div><div class="actions"><button class="secondary" id="exportBtn" type="button">Export my log</button><button class="secondary" id="resetBtn" type="button">Reset challenge</button></div><p class="note">Entries are saved in this browser on this device. Export a backup to keep your records.</p></section>
+
+<section class="panel" id="cloudPanel">
+ <div class="loghead"><h2>☁️ Cloud backup & sync</h2><span class="date" id="cloudStatus">Not connected</span></div>
+ <p class="note">Connect a Supabase project to keep your challenge log online and sync it between devices. Your browser backup stays in place too. Ask a parent or guardian to help set up the database and account.</p>
+ <details><summary style="cursor:pointer;color:var(--green);font-weight:700;margin:12px 0">Setup instructions</summary>
+ <ol class="note"><li>Create a free project at <a href="https://supabase.com" target="_blank" rel="noopener" style="color:var(--green)">Supabase</a>.</li><li>In Project Settings → API, copy the Project URL and the publishable/anon key. Never use a service-role or secret key here.</li><li>In the SQL Editor, run this setup SQL:</li></ol>
+ <pre style="white-space:pre-wrap;overflow-wrap:anywhere;background:#0d1528;padding:12px;border-radius:10px;color:#dce7ff;font-size:.8rem">create table public.pushup_logs (
+  user_id uuid not null references auth.users(id) on delete cascade,
+  entry_date date not null,
+  reps integer not null check (reps between 0 and 10000),
+  goal integer not null,
+  challenge_day integer not null,
+  updated_at timestamptz not null default now(),
+  primary key (user_id, entry_date)
+);
+alter table public.pushup_logs enable row level security;
+create policy "Users manage their own push-up entries"
+on public.pushup_logs for all
+to authenticated
+using (auth.uid() = user_id)
+with check (auth.uid() = user_id);</pre>
+ <p class="note">Then paste your Project URL and publishable/anon key below. Create an account with an email and password, then sign in on each device using the same account.</p>
+ </details>
+ <label for="sbUrl" class="date">Supabase Project URL</label><input id="sbUrl" type="url" placeholder="https://your-project.supabase.co" autocomplete="url">
+ <label for="sbKey" class="date">Supabase publishable / anon key</label><input id="sbKey" type="password" placeholder="sb_publishable_… or anon key" autocomplete="off">
+ <div class="actions"><button type="button" id="connectCloud">Connect database</button></div>
+ <div id="authArea" hidden>
+  <label for="cloudEmail" class="date">Email</label><input id="cloudEmail" type="email" placeholder="Email address" autocomplete="email">
+  <label for="cloudPassword" class="date">Password</label><input id="cloudPassword" type="password" placeholder="At least 8 characters" autocomplete="current-password">
+  <div class="actions"><button type="button" id="createCloudAccount">Create account</button><button type="button" class="secondary" id="signInCloud">Sign in</button><button type="button" class="secondary" id="signOutCloud">Sign out</button></div>
+ </div>
+ <div class="message" id="cloudMessage" aria-live="polite"></div>
+</section>\n<section class="panel"><div class="loghead"><h2>Daily log</h2><span class="date" id="logCount">0 entries</span></div><div id="log" class="log"><div class="empty">Your first entry will show up here on January 1, 2027.</div></div><div class="actions"><button class="secondary" id="exportBtn" type="button">Export my log</button><button class="secondary" id="resetBtn" type="button">Reset challenge</button></div><p class="note">Entries are saved in this browser on this device. Export a backup to keep your records.</p></section>
 <div class="footer">Challenge start: January 1, 2027 · Your progress is yours.</div>
 </main>
 <script type="module">
-import {FilesetResolver,PoseLandmarker} from 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+import {FilesetResolver,PoseLandmarker} from 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';\nimport {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 (()=>{
 const START=new Date(2027,0,1),KEY='pushup-year-challenge-v1',$=id=>document.getElementById(id),pad=n=>String(n).padStart(2,'0'),keyFor=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate()),local=d=>new Date(d.getFullYear(),d.getMonth(),d.getDate()),today=local(new Date()),day=Math.floor((today-START)/86400000)+1,fmt=d=>d.toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric',year:'numeric'});
 let records={};try{records=JSON.parse(localStorage.getItem(KEY)||'{}')||{}}catch(e){}
 const valid=day>=1&&day<=365,goal=valid?day:(day<1?1:365);$('todayDate').textContent=fmt(today);$('goal').textContent=goal;$('dayNumber').textContent=day<1?'Starts Jan 1, 2027':day>365?'Challenge year complete':'Day '+day+' of 365';$('reps').value=records[keyFor(today)]?.reps??'';
 const save=()=>localStorage.setItem(KEY,JSON.stringify(records));
+const cloudMsg=(s,ok=false)=>{$('cloudMessage').textContent=s;$('cloudMessage').className='message '+(ok?'good':'bad')};
+function showCloudStatus(){ $('cloudStatus').textContent=cloudUser?'Signed in · syncing':'Not signed in'; $('authArea').hidden=!supabase; }
+async function uploadAll(){ if(!supabase||!cloudUser)return; const rows=Object.entries(records).map(([date,v])=>({user_id:cloudUser.id,entry_date:date,reps:+v.reps,goal:+v.goal,challenge_day:+v.day})); if(rows.length){const {error}=await supabase.from('pushup_logs').upsert(rows,{onConflict:'user_id,entry_date'});if(error)throw error;} }
+async function loadCloud(){ if(!supabase||!cloudUser)return; const {data,error}=await supabase.from('pushup_logs').select('entry_date,reps,goal,challenge_day');if(error)throw error; const cloud={};(data||[]).forEach(v=>cloud[v.entry_date]={reps:v.reps,goal:v.goal,day:v.challenge_day}); records={...records,...cloud};save();render(); }
+async function cloudSaveEntry(date,v){ if(!supabase||!cloudUser)return;const {error}=await supabase.from('pushup_logs').upsert({user_id:cloudUser.id,entry_date:date,reps:+v.reps,goal:+v.goal,challenge_day:+v.day},{onConflict:'user_id,entry_date'});if(error)throw error; }
+
 function render(){
  const entries=Object.entries(records).sort((a,b)=>b[0].localeCompare(a[0])),total=entries.reduce((s,[,v])=>s+(+v.reps||0),0),completed=entries.filter(([,v])=>+v.reps>=+v.goal).length;
  let streak=0,cursor=new Date(today);while(cursor>=START){const r=records[keyFor(cursor)];if(r&&+r.reps>=+r.goal)streak++;else break;cursor.setDate(cursor.getDate()-1)}
@@ -32,9 +70,9 @@ function render(){
  if(!entries.length){$('log').innerHTML='<div class="empty">No entries yet. Your first day starts January 1, 2027!</div>';return}
  for(const [date,v] of entries){const d=new Date(date+'T12:00:00'),reps=+v.reps||0,target=+v.goal||0,ok=reps>=target,item=document.createElement('div');item.className='entry';const info=document.createElement('div'),strong=document.createElement('strong'),small=document.createElement('small'),amount=document.createElement('div'),badge=document.createElement('span');strong.textContent=fmt(d);small.textContent='Day '+v.day+' · Goal: '+target+' push-ups';info.append(strong,small);amount.innerHTML='<strong>'+reps.toLocaleString()+'</strong><small> done</small>';badge.className='pill '+(ok?'good':'bad');badge.textContent=ok?'GOOD':'NOT YET';item.append(info,amount,badge);$('log').append(item)}
 }
-$('entryForm').addEventListener('submit',e=>{e.preventDefault();if(!valid){$('message').textContent=day<1?'Your challenge begins January 1, 2027.':'Your 365-day challenge is complete!';return}const raw=$('reps').value;if(raw===''||!Number.isInteger(+raw)||+raw<0||+raw>10000){$('message').textContent='Enter a whole number from 0 to 10,000.';return}const reps=+raw,ok=reps>=goal;records[keyFor(today)]={reps,goal,day};save();render();$('message').className='message '+(ok?'good':'bad');$('message').textContent=ok?'GOOD JOB! You reached your goal of '+goal+'. Keep it up!':'Not quite today — you did '+reps+' of '+goal+'. Your effort is logged.'});
+$('entryForm').addEventListener('submit',e=>{e.preventDefault();if(!valid){$('message').textContent=day<1?'Your challenge begins January 1, 2027.':'Your 365-day challenge is complete!';return}const raw=$('reps').value;if(raw===''||!Number.isInteger(+raw)||+raw<0||+raw>10000){$('message').textContent='Enter a whole number from 0 to 10,000.';return}const reps=+raw,ok=reps>=goal;records[keyFor(today)]={reps,goal,day};save();render();cloudSaveEntry(keyFor(today),records[keyFor(today)]).then(()=>{if(cloudUser)cloudMsg('Saved on this device and synced to your cloud account.',true)}).catch(err=>cloudMsg('Saved on this device, but cloud sync failed: '+err.message));$('message').className='message '+(ok?'good':'bad');$('message').textContent=ok?'GOOD JOB! You reached your goal of '+goal+'. Keep it up!':'Not quite today — you did '+reps+' of '+goal+'. Your effort is logged.'});
 $('exportBtn').addEventListener('click',()=>{const rows=[['Date','Challenge day','Goal','Push-ups completed','Result']];Object.entries(records).sort().forEach(([date,v])=>rows.push([date,v.day,v.goal,v.reps,+v.reps>=+v.goal?'GOOD':'NOT YET']));const csv=rows.map(r=>r.map(x=>'"'+String(x).replaceAll('"','""')+'"').join(',')).join('\n'),blob=new Blob([csv],{type:'text/csv'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='push-up-challenge-log.csv';a.click();URL.revokeObjectURL(url)});
-$('resetBtn').addEventListener('click',()=>{if(confirm('Delete all your saved push-up entries? This cannot be undone.')){records={};save();$('message').textContent='Your challenge log has been reset.';$('reps').value='';render()}});
+$('resetBtn').addEventListener('click',()=>{if(confirm('Delete all your saved push-up entries? This cannot be undone.')){records={};save();if(supabase&&cloudUser)supabase.from('pushup_logs').delete().eq('user_id',cloudUser.id).then(({error})=>cloudMsg(error?'Local log reset; cloud reset failed: '+error.message:'Local and cloud logs reset.',!error));$('message').textContent='Your challenge log has been reset.';$('reps').value='';render()}});
 let landmarker=null,stream=null,running=false,count=0,bottom=false,lastRep=0,lastFrame=-1;const video=$('cameraVideo'),setMsg=(s,good=false)=>{$('cameraMessage').textContent=s;$('cameraMessage').className='message '+(good?'good':'')},angle=(a,b,c)=>{const ab=[a.x-b.x,a.y-b.y],cb=[c.x-b.x,c.y-b.y],dot=ab[0]*cb[0]+ab[1]*cb[1],mag=Math.hypot(...ab)*Math.hypot(...cb);return Math.acos(Math.max(-1,Math.min(1,dot/(mag||1))))*180/Math.PI};
 async function start(){
  if(!navigator.mediaDevices?.getUserMedia){setMsg('Camera needs HTTPS and a supported browser. Open this GitHub Pages site in Safari.');return}
