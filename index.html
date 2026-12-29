@@ -46,14 +46,16 @@ with check (auth.uid() = user_id);</pre>
   <div class="actions"><button type="button" id="createCloudAccount">Create account</button><button type="button" class="secondary" id="signInCloud">Sign in</button><button type="button" class="secondary" id="signOutCloud">Sign out</button></div>
  </div>
  <div class="message" id="cloudMessage" aria-live="polite"></div>
-</section>\n<section class="panel"><div class="loghead"><h2>Daily log</h2><span class="date" id="logCount">0 entries</span></div><div id="log" class="log"><div class="empty">Your first entry will show up here on January 1, 2027.</div></div><div class="actions"><button class="secondary" id="exportBtn" type="button">Export my log</button><button class="secondary" id="resetBtn" type="button">Reset challenge</button></div><p class="note">Entries are saved in this browser on this device. Export a backup to keep your records.</p></section>
+</section>\n<section class="panel"><div class="loghead"><h2>Daily log</h2><span class="date" id="logCount">0 entries</span></div><div id="log" class="log"><div class="empty">Your first entry will show up here on January 1, 2027.</div></div><div class="actions"><button class="secondary" id="exportBtn" type="button">Export my log</button><button class="secondary" id="resetBtn" type="button">Reset challenge</button></div><p class="note">Entries are saved in this browser and, once cloud sync is connected, in your online account too. Export a backup to keep your records.</p></section>
 <div class="footer">Challenge start: January 1, 2027 · Your progress is yours.</div>
 </main>
 <script type="module">
-import {FilesetResolver,PoseLandmarker} from 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';\nimport {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+import {FilesetResolver,PoseLandmarker} from 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 (()=>{
 const START=new Date(2027,0,1),KEY='pushup-year-challenge-v1',$=id=>document.getElementById(id),pad=n=>String(n).padStart(2,'0'),keyFor=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate()),local=d=>new Date(d.getFullYear(),d.getMonth(),d.getDate()),today=local(new Date()),day=Math.floor((today-START)/86400000)+1,fmt=d=>d.toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric',year:'numeric'});
 let records={};try{records=JSON.parse(localStorage.getItem(KEY)||'{}')||{}}catch(e){}
+let supabase=null, cloudUser=null;
 const valid=day>=1&&day<=365,goal=valid?day:(day<1?1:365);$('todayDate').textContent=fmt(today);$('goal').textContent=goal;$('dayNumber').textContent=day<1?'Starts Jan 1, 2027':day>365?'Challenge year complete':'Day '+day+' of 365';$('reps').value=records[keyFor(today)]?.reps??'';
 const save=()=>localStorage.setItem(KEY,JSON.stringify(records));
 const cloudMsg=(s,ok=false)=>{$('cloudMessage').textContent=s;$('cloudMessage').className='message '+(ok?'good':'bad')};
